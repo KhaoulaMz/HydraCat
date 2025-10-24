@@ -4,14 +4,26 @@ from datetime import datetime
 from ultralytics import YOLO
 import numpy as np
 import screeninfo
+import torch
+import time
+
+
+print("PyTorch version:", torch.__version__)
+print("CUDA available:", torch.cuda.is_available())
+print("Current device:", torch.cuda.current_device())
+print("Device name:", torch.cuda.get_device_name(torch.cuda.current_device()))
 
 # --- Configuration ---
 CONFIDENCE_THRESHOLD = 0.6 # Yolo needs a confidence of 60% to detect the confirm the object
 RED_ZONE = {"x1": 200, "y1": 150, "x2": 450, "y2": 350}
 MODEL_PATH = "yolov8n.pt" # YOLO model
 
-# Load YOLO model
-model = YOLO(MODEL_PATH)
+
+# Load YOLO model and move it to CUDA if available
+#device='cpu'
+device = 'cuda' if torch.cuda.is_available() else 'cpu'
+model = YOLO(MODEL_PATH).to(device)
+
 
 # Initialize camera
 cap = cv2.VideoCapture(0)
@@ -28,18 +40,33 @@ print(f"[INFO] Default FPS: {fps}")
 
 print("[INFO] Starting YOLO Red-Zone Monitor...")
 print("[INFO] Press 'q' to quit.")
+print("[INFO] Press 's' to start timer.")
 
 # --- Create adjustable window ---
 WIN_NAME = "YOLO Red Zone"
 cv2.namedWindow("YOLO Red Zone", cv2.WINDOW_NORMAL)
 cv2.setWindowProperty("YOLO Red Zone", cv2.WND_PROP_TOPMOST, 1)  # pop-up on top
 cv2.moveWindow("YOLO Red Zone", 100, 80)  # where it appears
+# IF USING WEBCAM... SET TO 640, 480
+# IF USING SECURITY CAM ... SET TO 1280, 720
 cv2.resizeWindow("YOLO Red Zone", 640, 480)  # initial window size (keeps quality sharp)
 
 # Get screen resolution to center the live feed
+
 monitor = screeninfo.get_monitors()[0]
 screen_w, screen_h = monitor.width, monitor.height
+# IF USING WEBCAM... SET TO 640, 480
+# IF USING SECURITY CAM ... SET TO 1280, 720
 target_w, target_h = 640, 480
+
+
+
+# Variables for timer until object detection
+stopwatch_on = False
+start_time = None
+
+last_detected_labels = set()  # Track labels currently visible
+
 
 while True:
     ret, frame = cap.read()
@@ -49,16 +76,21 @@ while True:
 
     height, width = frame.shape[:2]
 
-    # Draw red zone
+    # Draw red zone, NOW ITS GREEN
     cv2.rectangle(frame,
                   (RED_ZONE["x1"], RED_ZONE["y1"]),
                   (RED_ZONE["x2"], RED_ZONE["y2"]),
-                  (0, 0, 255), 3)
+                  (0, 255, 0), 3)
 
     # Run YOLO
     results = model(frame, verbose=False)
     detections_in_zone = []
-
+    
+    # --- YOLO detection, draw boxes, and prepare for "new object" detection ---
+    current_labels = []
+    detected_objects = []  # store info for logging
+    detections_in_zone = []
+    
     for r in results:
         for box in r.boxes:
             x1, y1, x2, y2 = map(int, box.xyxy[0])
@@ -66,27 +98,32 @@ while True:
             cls = int(box.cls[0])
             label = model.names[cls]
             timestamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-
+    
             if conf < CONFIDENCE_THRESHOLD:
                 continue
-
+    
             # Object center
             cx, cy = (x1 + x2) // 2, (y1 + y2) // 2
-
+    
             # Inside red zone?
             inside_zone = (
                 RED_ZONE["x1"] <= cx <= RED_ZONE["x2"]
                 and RED_ZONE["y1"] <= cy <= RED_ZONE["y2"]
             )
-
-            # Yellow normally, green if inside red zone
-            color = (0, 255, 255) if not inside_zone else (0, 255, 0)
-
+    
+            # Yellow normally, RED if inside red zone
+            color = (0, 255, 255) if not inside_zone else (0, 0, 255)
+    
+            # Draw the bounding box and label
             cv2.rectangle(frame, (x1, y1), (x2, y2), color, 3)
             cv2.putText(frame, f"{label} {conf:.2f}", (x1, y1 - 8),
                         cv2.FONT_HERSHEY_SIMPLEX, 0.6, color, 2)
             cv2.circle(frame, (cx, cy), 4, color, -1)
-
+    
+            # Track detection info
+            current_labels.append(label)
+            detected_objects.append((label, conf))
+    
             if inside_zone:
                 detections_in_zone.append({
                     "name": label,
@@ -95,7 +132,53 @@ while True:
                     "coords": (x1, y1, x2, y2)
                 })
 
+    # Initialize memory variable once
+    if 'last_detected_labels' not in locals():
+        last_detected_labels = []
+    
+    # If timer is running, check if a new object type or an extra instance appears
+    if stopwatch_on:
+        from collections import Counter
+        current_counts = Counter(current_labels)
+        last_counts = Counter(last_detected_labels)
+    
+        new_object_found = False
+        new_label = None
+        new_conf = 0.0
+    
+        for lbl, count in current_counts.items():
+            if count > last_counts.get(lbl, 0):
+                new_object_found = True
+                new_label = lbl
+                new_conf = next((conf for l, conf in detected_objects if l == lbl), 0)
+                break
+    
+        if new_object_found:
+            stopwatch_on = False
+            final_time = time.time() - start_time
+            tstamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    
+            print(f"[INFO] Timer stopped! New '{new_label}' detected after {final_time:.2f}s (conf={new_conf:.2f})")
+    
+            with open("timecapture.txt", "a") as f:
+                f.write(f"{tstamp} - Object: {new_label}, Confidence: {new_conf:.2f}, Detection Time: {final_time:.2f}s\n")
+    
+            print("[INFO] Detection time saved to timecapture.txt")
+    
+    # Update for next frame
+    last_detected_labels = current_labels.copy()
+
+
     object_in_zone = len(detections_in_zone) > 0
+
+
+    # --- Timer display (if running) ---
+    if stopwatch_on and start_time is not None:
+        elapsed = time.time() - start_time
+        cv2.putText(frame, f"Timer: {elapsed:.2f}s", (10, 50),
+                    cv2.FONT_HERSHEY_SIMPLEX, 0.7, (255, 255, 255), 2)
+        
+    
 
     # --- Red-zone entry/exit logic with coordinate and timestamp logging ---
     if object_in_zone:
@@ -121,6 +204,18 @@ while True:
             snap = f"redzone_capture_{t.strftime('%H%M%S')}.jpg"
             cv2.imwrite(snap, frame)
             print(f"[ALERT] Object entered red zone! Snapshot saved: {snap}")
+            
+            # --- Stop timer and log capture time ---
+            if stopwatch_on:
+                stopwatch_on = False
+                final_time = time.time() - start_time
+                print(f"[INFO] Timer stopped! Elapsed: {final_time:.2f} seconds")
+            
+                with open("timecapture.txt", "a") as f:
+                    f.write(f"{datetime.now().strftime('%Y-%m-%d %H:%M:%S')} - Capture Time: {final_time:.2f} seconds\n")
+            
+                print("[INFO] Capture time saved to timecapture.txt")
+
 
     else:
         if alert_active:  # means object just left the zone
@@ -152,6 +247,8 @@ while True:
 
     # Show live feed (resizable window)
     # ----- Letterbox center the 640x480 feed inside the current window -----
+    # IF USING WEBCAM... SET TO 640, 480
+    # IF USING SECURITY CAM ... SET TO 1280, 720
     target_w, target_h = 640, 480
 
     # Current window rectangle (x, y, w, h)
@@ -184,8 +281,20 @@ while True:
 
 
     # Quit key
-    if cv2.waitKey(1) & 0xFF == ord('q'):
+    key = cv2.waitKey(1) & 0xFF
+
+    if key == ord('s'):
+        if not stopwatch_on:
+            start_time = time.time()
+            stopwatch_on = True
+            print("[INFO] Timer started.")
+        else:
+            stopwatch_on = False
+            print("[INFO] Timer manually stopped.")
+    
+    elif key == ord('q'):
         break
+
 
 cap.release()
 cv2.destroyAllWindows()
