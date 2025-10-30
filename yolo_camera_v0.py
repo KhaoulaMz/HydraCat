@@ -7,7 +7,6 @@ import screeninfo
 import torch
 import time
 
-
 print("PyTorch version:", torch.__version__)
 print("CUDA available:", torch.cuda.is_available())
 print("Current device:", torch.cuda.current_device())

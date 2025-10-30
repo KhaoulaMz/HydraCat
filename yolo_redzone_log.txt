@@ -2,3 +2,43 @@
 {"event": "Object LEFT red zone", "timestamp": "2025-10-24 13:50:34"}
 {"event": "Object ENTERED red zone", "timestamp": "2025-10-24 13:50:34", "objects": [{"name": "person", "confidence": 0.75, "coords": [186, 134, 640, 479]}]}
 {"event": "Object LEFT red zone", "timestamp": "2025-10-24 13:50:35"}
+{"event": "Object ENTERED red zone", "timestamp": "2025-10-30 12:08:39", "objects": [{"name": "person", "confidence": 0.92, "coords": [111, 150, 563, 479]}]}
+{"event": "Object ENTERED red zone", "timestamp": "2025-10-30 12:14:26", "objects": [{"name": "person", "confidence": 0.88, "coords": [95, 149, 636, 479]}]}
+{"event": "Object ENTERED red zone", "timestamp": "2025-10-30 12:17:36", "objects": [{"name": "person", "confidence": 0.78, "coords": [99, 152, 462, 479]}]}
+{"event": "Object ENTERED red zone", "timestamp": "2025-10-30 12:19:32", "objects": [{"name": "person", "confidence": 0.71, "coords": [162, 150, 562, 479]}]}
+{"event": "Object LEFT red zone", "timestamp": "2025-10-30 12:19:50"}
+{"event": "Object ENTERED red zone", "timestamp": "2025-10-30 12:19:52", "objects": [{"name": "person", "confidence": 0.75, "coords": [203, 210, 640, 479]}]}
+{"event": "Object ENTERED red zone", "timestamp": "2025-10-30 12:46:07", "objects": [{"name": "person", "confidence": 0.84, "coords": [23, 149, 637, 479]}]}
+{"event": "Object LEFT red zone", "timestamp": "2025-10-30 12:46:28"}
+{"event": "Object ENTERED red zone", "timestamp": "2025-10-30 12:46:30", "objects": [{"name": "person", "confidence": 0.64, "coords": [272, 82, 440, 338]}]}
+{"event": "Object LEFT red zone", "timestamp": "2025-10-30 12:46:30"}
+{"event": "Object ENTERED red zone", "timestamp": "2025-10-30 12:46:30", "objects": [{"name": "person", "confidence": 0.75, "coords": [272, 152, 409, 342]}]}
+{"event": "Object LEFT red zone", "timestamp": "2025-10-30 12:46:31"}
+{"event": "Object ENTERED red zone", "timestamp": "2025-10-30 12:46:37", "objects": [{"name": "person", "confidence": 0.94, "coords": [183, 153, 502, 479]}]}
+{"event": "Object LEFT red zone", "timestamp": "2025-10-30 12:46:39"}
+{"event": "Object ENTERED red zone", "timestamp": "2025-10-30 12:46:39", "objects": [{"name": "person", "confidence": 0.64, "coords": [293, 157, 412, 327]}]}
+{"event": "Object LEFT red zone", "timestamp": "2025-10-30 12:46:39"}
+{"event": "Object ENTERED red zone", "timestamp": "2025-10-30 12:46:40", "objects": [{"name": "person", "confidence": 0.6, "coords": [292, 156, 413, 326]}]}
+{"event": "Object LEFT red zone", "timestamp": "2025-10-30 12:46:40"}
+{"event": "Object ENTERED red zone", "timestamp": "2025-10-30 12:46:40", "objects": [{"name": "person", "confidence": 0.67, "coords": [282, 156, 396, 328]}]}
+{"event": "Object LEFT red zone", "timestamp": "2025-10-30 12:46:41"}
+{"event": "Object ENTERED red zone", "timestamp": "2025-10-30 12:46:41", "objects": [{"name": "person", "confidence": 0.65, "coords": [280, 156, 393, 328]}]}
+{"event": "Object LEFT red zone", "timestamp": "2025-10-30 12:46:42"}
+{"event": "Object ENTERED red zone", "timestamp": "2025-10-30 12:46:42", "objects": [{"name": "person", "confidence": 0.6, "coords": [300, 158, 422, 331]}]}
+{"event": "Object LEFT red zone", "timestamp": "2025-10-30 12:46:43"}
+{"event": "Object ENTERED red zone", "timestamp": "2025-10-30 12:46:43", "objects": [{"name": "person", "confidence": 0.7, "coords": [295, 156, 430, 327]}]}
+{"event": "Object ENTERED red zone", "timestamp": "2025-10-30 12:47:25", "objects": [{"name": "person", "confidence": 0.82, "coords": [77, 162, 635, 479]}]}
+{"event": "Object LEFT red zone", "timestamp": "2025-10-30 12:47:44"}
+{"event": "Object ENTERED red zone", "timestamp": "2025-10-30 12:47:44", "objects": [{"name": "person", "confidence": 0.68, "coords": [247, 90, 404, 340]}]}
+{"event": "Object LEFT red zone", "timestamp": "2025-10-30 12:47:44"}
+{"event": "Object ENTERED red zone", "timestamp": "2025-10-30 12:47:45", "objects": [{"name": "person", "confidence": 0.67, "coords": [247, 96, 401, 337]}]}
+{"event": "Object LEFT red zone", "timestamp": "2025-10-30 12:47:45"}
+{"event": "Object ENTERED red zone", "timestamp": "2025-10-30 12:47:45", "objects": [{"name": "person", "confidence": 0.63, "coords": [247, 89, 404, 339]}]}
+{"event": "Object LEFT red zone", "timestamp": "2025-10-30 12:47:46"}
+{"event": "Object ENTERED red zone", "timestamp": "2025-10-30 12:47:46", "objects": [{"name": "person", "confidence": 0.65, "coords": [246, 102, 402, 340]}]}
+{"event": "Object LEFT red zone", "timestamp": "2025-10-30 12:47:46"}
+{"event": "Object ENTERED red zone", "timestamp": "2025-10-30 12:47:48", "objects": [{"name": "person", "confidence": 0.65, "coords": [246, 76, 419, 339]}]}
+{"event": "Object LEFT red zone", "timestamp": "2025-10-30 12:47:48"}
+{"event": "Object ENTERED red zone", "timestamp": "2025-10-30 12:47:50", "objects": [{"name": "person", "confidence": 0.82, "coords": [195, 159, 528, 479]}]}
+{"event": "Object LEFT red zone", "timestamp": "2025-10-30 12:48:04"}
+{"event": "Object ENTERED red zone", "timestamp": "2025-10-30 12:48:05", "objects": [{"name": "person", "confidence": 0.75, "coords": [193, 157, 638, 479]}]}

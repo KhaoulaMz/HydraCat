@@ -1,2 +1,4 @@
 2025-10-24 13:50:34 - Object: person, Confidence: 0.88, Detection Time: 4.96s
 2025-10-24 13:50:39 - Object: person, Confidence: 0.65, Detection Time: 2.14s
+2025-10-30 12:09:12 - Object: cell phone, Confidence: 0.61, Detection Time: 5.99s
+2025-10-30 12:46:23 - Object: person, Confidence: 0.88, Detection Time: 4.39s
