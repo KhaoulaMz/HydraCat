@@ -6,15 +6,24 @@ import numpy as np
 import screeninfo
 import torch
 import time
-
+from pixhawkcontroller import FlightControllerInterface
 
 
 
 # --- Configuration ---
 CONFIDENCE_THRESHOLD = 0.6 # Yolo needs a confidence of 60% to detect the confirm the object
 RED_ZONE = {"x1": 200, "y1": 150, "x2": 450, "y2": 350}
-MODEL_PATH = "yolov8n.pt" # YOLO model
+MODEL_PATH = "yolov8n.pt" # YOLO model, light weight but low accuracy
 
+
+# --- Connect to Pixhawk ---
+try:
+    fc = FlightControllerInterface(vid="2DAE", pid="1058")  # CubeOrange+ example
+    fc.connect()
+    print("[INFO] Pixhawk connected successfully.")
+except Exception as e:
+    fc = None
+    print(f"[WARN] Could not connect to Pixhawk: {e}")
 
 # --- show PyTorch device info only if CUDA is available ---
 print("PyTorch version:", torch.__version__)
@@ -217,6 +226,15 @@ while True:
             cv2.imwrite(snap, frame)
             print(f"[ALERT] Object entered red zone! Snapshot saved: {snap}")
             
+                    # --- Disable AUTO mode on detection ---
+            if fc:
+                try:
+                    fc.set_mode("GUIDED")  # switch out of AUTO safely
+                    print("[ACTION] AUTO mode turned OFF (set to GUIDED).")
+                except Exception as e:
+                    print(f"[ERROR] Failed to change mode: {e}")
+
+
             # --- Stop timer and log capture time ---
             if stopwatch_on:
                 stopwatch_on = False
@@ -294,7 +312,7 @@ while True:
 
     # Quit key
     key = cv2.waitKey(1) & 0xFF
-    # Start timer
+    # Start timer 's'
     if key == ord('s'):
         if not stopwatch_on:
             start_time = time.time()
@@ -303,16 +321,31 @@ while True:
         else:
             stopwatch_on = False
             print("[INFO] Timer manually stopped.")
-    # Flip Camera upside down
+    # Flip Camera upside down 'p'
     elif key == ord('p'):
         flip_vertical = not flip_vertical
         if flip_vertical:
             print("[INFO] Camera feed flipped upside down.")
         else:
             print("[INFO] Camera feed returned to normal orientation.")
-    # End Program
+    # Press 'a' to re-enable AUTO mode
+    elif key == ord('a'):
+        if fc:
+            try:
+                fc.set_mode("AUTO")
+                print("[ACTION] AUTO mode re-enabled.")
+            except Exception as e:
+                print(f"[ERROR] Failed to re-enable AUTO mode: {e}")
+    # End Program 'q'
     elif key == ord('q'):
         break
+
+if fc:
+    try:
+        fc.close()
+        print("[INFO] Pixhawk connection closed.")
+    except:
+        pass
 
 cap.release()
 cv2.destroyAllWindows()

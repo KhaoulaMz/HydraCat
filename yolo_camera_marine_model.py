@@ -1,26 +1,43 @@
+# This uses the best.pt model that Forhad had set up
 import cv2
 import json
 from datetime import datetime
 from ultralytics import YOLO
+import platform
 import numpy as np
 import screeninfo
 import torch
 import time
 
-print("PyTorch version:", torch.__version__)
-print("CUDA available:", torch.cuda.is_available())
-print("Current device:", torch.cuda.current_device())
-print("Device name:", torch.cuda.get_device_name(torch.cuda.current_device()))
+
+
 
 # --- Configuration ---
 CONFIDENCE_THRESHOLD = 0.6 # Yolo needs a confidence of 60% to detect the confirm the object
 RED_ZONE = {"x1": 200, "y1": 150, "x2": 450, "y2": 350}
-MODEL_PATH = "yolov8n.pt" # YOLO model
 
+# Custom pre-trained model 
+if platform.system() == "Windows":
+    #  Running on your PC
+    MODEL_PATH = r"D:\CAMICS\Hydrocat\HydraCat-Digital-Twin\notebooks\train13\weights\best.pt"
+else:
+    #  Running on Jetson
+    MODEL_PATH = "/home/jetson/runs/detect/train13/weights/best.pt"
 
-# Load YOLO model and move it to CUDA if available
-#device='cpu'
-device = 'cuda' if torch.cuda.is_available() else 'cpu'
+print(f"[INFO] Using model from: {MODEL_PATH}")
+
+# --- show PyTorch device info only if CUDA is available ---
+print("PyTorch version:", torch.__version__)
+if torch.cuda.is_available():
+    print("CUDA available:", True)
+    print("Current device:", torch.cuda.current_device())
+    print("Device name:", torch.cuda.get_device_name(torch.cuda.current_device()))
+    device = 'cuda'
+else:
+    print("CUDA not available, using CPU only.")
+    device = 'cpu'
+
+# Load YOLO model
 model = YOLO(MODEL_PATH).to(device)
 
 
@@ -66,12 +83,18 @@ start_time = None
 
 last_detected_labels = set()  # Track labels currently visible
 
+flip_vertical = False  # Track if camera should be upside down
 
 while True:
     ret, frame = cap.read()
     if not ret:
         print("Failed to capture frame.")
         break
+
+    frame = cv2.flip(frame, 1)  # flip horizontally, mirror effect
+
+    if flip_vertical:
+        frame = cv2.flip(frame, 0)  # flip vertically when enabled
 
     height, width = frame.shape[:2]
 
@@ -235,7 +258,7 @@ while True:
 
     # Overlay info
     cv2.rectangle(frame, (0, 0), (width, 25), (0, 0, 0), -1)
-    cv2.putText(frame, f"YOLO Red Zone Active - {datetime.now().strftime('%H:%M:%S')} (Press 'q' to quit)",
+    cv2.putText(frame, f"Red Zone Active - {datetime.now().strftime('%H:%M:%S')} (q = quit) (s = start timer) (p = flip camera)",
                 (10, 18), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (0, 255, 0), 1)
 
     # --- Create black background to center 640x480 feed ---
@@ -281,7 +304,7 @@ while True:
 
     # Quit key
     key = cv2.waitKey(1) & 0xFF
-
+    # Start timer
     if key == ord('s'):
         if not stopwatch_on:
             start_time = time.time()
@@ -290,10 +313,16 @@ while True:
         else:
             stopwatch_on = False
             print("[INFO] Timer manually stopped.")
-    
+    # Flip Camera upside down
+    elif key == ord('p'):
+        flip_vertical = not flip_vertical
+        if flip_vertical:
+            print("[INFO] Camera feed flipped upside down.")
+        else:
+            print("[INFO] Camera feed returned to normal orientation.")
+    # End Program
     elif key == ord('q'):
         break
-
 
 cap.release()
 cv2.destroyAllWindows()
