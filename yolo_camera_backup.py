@@ -14,6 +14,9 @@ import time
 CONFIDENCE_THRESHOLD = 0.6 # Yolo needs a confidence of 60% to detect the confirm the object
 RED_ZONE = {"x1": 200, "y1": 150, "x2": 450, "y2": 350}
 MODEL_PATH = "yolov8n.pt" # YOLO model, light weight but low accuracy
+#best_file = 'notebooks/train13/weights/best.pt'
+#MODEL_PATH = best_file
+
 
 
 # --- show PyTorch device info only if CUDA is available ---
