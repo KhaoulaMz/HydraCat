@@ -22,7 +22,7 @@ if platform.system() == "Windows":
     MODEL_PATH = r"D:\CAMICS\Hydrocat\HydraCat-Digital-Twin\notebooks\train13\weights\best.pt"
 else:
     #  Running on Jetson
-    MODEL_PATH = MODEL_PATH = "/home/hydrocat/Desktop/HydrocatProject/HydraCat-Digital-Twin/notebooks/train13/weights/best.pt"
+    MODEL_PATH = "notebooks/train13/weights/best.pt"
 
 
 print(f"[INFO] Using model from: {MODEL_PATH}")

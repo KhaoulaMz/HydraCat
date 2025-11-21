@@ -1,4 +1,6 @@
+# This version contains pikhawk
 import cv2
+import os
 import json
 from datetime import datetime
 from ultralytics import YOLO
@@ -6,18 +8,30 @@ import numpy as np
 import screeninfo
 import torch
 import time
-from pixhawkcontroller import FlightControllerInterface
+# pip install pixhawkcontroller-0.0.2-py3-none-any.whl --no-deps --force-reinstall --ignore-requires-python
+# pip install pyserial, pymavlink
+from pixhawkcontroller import FlightControllerInterface, TonesQb, find_usb_vid_pid
 
 
+# Create folder for picture collection if it doesn't exist
+PIC_DIR = "piccollection"
+os.makedirs(PIC_DIR, exist_ok=True)
 
 # --- Configuration ---
 CONFIDENCE_THRESHOLD = 0.6 # Yolo needs a confidence of 60% to detect the confirm the object
 RED_ZONE = {"x1": 200, "y1": 150, "x2": 450, "y2": 350}
-MODEL_PATH = "yolov8n.pt" # YOLO model, light weight but low accuracy
-best_file = 'notebooks/train13/weights/best.pt'
-#MODEL_PATH = best_file
+default_model = "yolov8n.pt" # YOLO model, light weight but low accuracy
 
+best_file = 'notebooks/train13/weights/best.pt' # Forhad's model
 
+MODEL_PATH = default_model
+
+# --- Detect what USB Port is connected --- 
+print("-------------------------------------------------------------")
+print("PIXHAWK:")
+print("\n[INFO] Scanning USB ports for Pixhawk devices...")
+find_usb_vid_pid()
+print("")  # spacing
 
 # --- Connect to Pixhawk ---
 try:
@@ -27,8 +41,11 @@ try:
 except Exception as e:
     fc = None
     print(f"[WARN] Could not connect to Pixhawk: {e}")
+print("-------------------------------------------------------------")
 
 # --- show PyTorch device info only if CUDA is available ---
+print("-------------------------------------------------------------")
+print("PyTorch + Cuda: ")
 print("PyTorch version:", torch.__version__)
 if torch.cuda.is_available():
     print("CUDA available:", True)
@@ -38,6 +55,7 @@ if torch.cuda.is_available():
 else:
     print("CUDA not available, using CPU only.")
     device = 'cpu'
+print("-------------------------------------------------------------")
 
 # Load YOLO model
 model = YOLO(MODEL_PATH).to(device)
@@ -50,6 +68,8 @@ alert_active = False
 cleared_printed = True  # prevents CLEARED spam
 
 # --- Camera info ---
+print("-------------------------------------------------------------")
+print("CAMERA SETUP:")
 width = cap.get(cv2.CAP_PROP_FRAME_WIDTH)
 height = cap.get(cv2.CAP_PROP_FRAME_HEIGHT)
 fps  = cap.get(cv2.CAP_PROP_FPS)
@@ -59,6 +79,7 @@ print(f"[INFO] Default FPS: {fps}")
 print("[INFO] Starting YOLO Red-Zone Monitor...")
 print("[INFO] Press 'q' to quit.")
 print("[INFO] Press 's' to start timer.")
+print("-------------------------------------------------------------")
 
 # --- Create adjustable window ---
 WIN_NAME = "YOLO Red Zone"
@@ -202,7 +223,11 @@ while True:
         cv2.putText(frame, f"Timer: {elapsed:.2f}s", (10, 50),
                     cv2.FONT_HERSHEY_SIMPLEX, 0.7, (255, 255, 255), 2)
         
-    
+
+    # save every detected object frame
+    # detection_frame = os.path.join(PIC_DIR, f"det_{label}_{timestamp.replace(':','-').replace(' ','_')}.jpg")
+    # cv2.imwrite(detection_frame, frame)
+
 
     # --- Red-zone entry/exit logic with coordinate and timestamp logging ---
     if object_in_zone:
@@ -225,7 +250,7 @@ while True:
             with open("yolo_redzone_log.txt", "a") as f:
                 f.write(json.dumps(alert) + "\n")
 
-            snap = f"redzone_capture_{t.strftime('%H%M%S')}.jpg"
+            snap = os.path.join(PIC_DIR, f"redzone_capture_{t.strftime('%H%M%S')}.jpg")
             cv2.imwrite(snap, frame)
             print(f"[ALERT] Object entered red zone! Snapshot saved: {snap}")
             
@@ -269,7 +294,7 @@ while True:
 
     # Overlay info
     cv2.rectangle(frame, (0, 0), (width, 25), (0, 0, 0), -1)
-    cv2.putText(frame, f"Red Zone Active - {datetime.now().strftime('%H:%M:%S')} (q = quit) (s = start timer) (p = flip camera)",
+    cv2.putText(frame, f"Red Zone Active - {datetime.now().strftime('%H:%M:%S')} (q = quit) (s = start timer) (p = flip camera) (a = automode on)",
                 (10, 18), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (0, 255, 0), 1)
 
     # --- Create black background to center 640x480 feed ---
@@ -342,7 +367,7 @@ while True:
     # End Program 'q'
     elif key == ord('q'):
         break
-
+# Close connection to Pixhawk before closing program
 if fc:
     try:
         fc.close()
