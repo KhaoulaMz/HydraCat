@@ -11,7 +11,9 @@ import time
 # pip install pixhawkcontroller-0.0.2-py3-none-any.whl --no-deps --force-reinstall --ignore-requires-python
 # pip install pyserial, pymavlink
 from pixhawkcontroller import FlightControllerInterface, TonesQb, find_usb_vid_pid
+from pymavlink import mavutil
 
+#sudo chmod a+rw /dev/ttyACM2
 
 # Create folder for picture collection if it doesn't exist
 PIC_DIR = "piccollection"
@@ -33,15 +35,33 @@ print("\n[INFO] Scanning USB ports for Pixhawk devices...")
 find_usb_vid_pid()
 print("")  # spacing
 
-# --- Connect to Pixhawk ---
+# --- Connect to Pixhawk via MAVLink ---
+print("-------------------------------------------------------------")
+print("PIXHAWK:")
+
 try:
-    fc = FlightControllerInterface(vid="2DAE", pid="1058")  # CubeOrange+ example
+    fc = FlightControllerInterface("/dev/ttyACM0")
+
+    # First, explicitly connect
     fc.connect()
     print("[INFO] Pixhawk connected successfully.")
+
+    # Arm if available
+    if hasattr(fc, "arm"):
+        fc.arm()
+        print("[INFO] Pixhawk armed.")
+
+    # Set a mode if available
+    if hasattr(fc, "set_mode"):
+        fc.set_mode("GUIDED")  # or "AUTO" depending on what you want
+        print("[INFO] Mode set to GUIDED.")
+
 except Exception as e:
-    fc = None
-    print(f"[WARN] Could not connect to Pixhawk: {e}")
+    print(f"[ERROR] Pixhawk connection failed: {e}")
+
+
 print("-------------------------------------------------------------")
+
 
 # --- show PyTorch device info only if CUDA is available ---
 print("-------------------------------------------------------------")
@@ -257,7 +277,7 @@ while True:
                     # --- Disable AUTO mode on detection ---
             if fc:
                 try:
-                    fc.set_mode("GUIDED")  # switch out of AUTO safely
+                    fc.set_mode_guided()("GUIDED")  # switch out of AUTO safely
                     print("[ACTION] AUTO mode turned OFF (set to GUIDED).")
                 except Exception as e:
                     print(f"[ERROR] Failed to change mode: {e}")
@@ -360,7 +380,7 @@ while True:
     elif key == ord('a'):
         if fc:
             try:
-                fc.set_mode("AUTO")
+                fc.set_mode_auto()
                 print("[ACTION] AUTO mode re-enabled.")
             except Exception as e:
                 print(f"[ERROR] Failed to re-enable AUTO mode: {e}")
