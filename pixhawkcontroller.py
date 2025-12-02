@@ -1,3 +1,5 @@
+# This is the actual pixhawk file that Forhad had configured
+# You can mess with this when really needed
 #!/usr/bin/env python3
 
 '''

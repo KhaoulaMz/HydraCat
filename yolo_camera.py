@@ -51,10 +51,48 @@ try:
         fc.arm()
         print("[INFO] Pixhawk armed.")
 
+
+    def get_rc_mode_switch(fc):
+        """
+        Returns PWM value for RC Channel 5 (flight mode switch).
+        """
+        try:
+            msg = fc.master.recv_match(type='RC_CHANNELS', blocking=False)
+            if msg:
+                return msg.chan5_raw
+        except:
+            pass
+        return None
+
+
+    def rc_forcing_manual(pwm):
+        """
+        Returns True if RC mode switch forces MANUAL.
+        Typically PWM < 1400 = MANUAL position.
+        """
+        if pwm is None:
+            return False
+        return pwm < 1400
+
+
+    # Try one of these for the Pixhawk modes:
+    # AUTO:
+    #   fc.set_mode("AUTO")          # Most reliable
+    #   fc.set_mode_auto()           # Helper function (if supported)
+
+    # MANUAL:
+    #   fc.set_mode("MANUAL")        # Recommended for switching to pilot control
+    #   fc.set_mode_manual()         # Only if your library provides it
+
+    # GUIDED:
+    #   fc.set_mode("GUIDED")        # Standard MAVLink command
+    #   fc.set_mode_guided()         # Helper function (if implemented)
+
+
     # Set a mode if available
     if hasattr(fc, "set_mode"):
-        fc.set_mode("GUIDED")  # or "AUTO" depending on what you want
-        print("[INFO] Mode set to GUIDED.")
+        fc.set_mode("AUTO")  # or "AUTO" depending on what you want
+        print("[INFO] Mode set to AUTO.")
 
 except Exception as e:
     print(f"[ERROR] Pixhawk connection failed: {e}")
@@ -274,13 +312,17 @@ while True:
             cv2.imwrite(snap, frame)
             print(f"[ALERT] Object entered red zone! Snapshot saved: {snap}")
             
-                    # --- Disable AUTO mode on detection ---
+            # --- Disable AUTO mode on detection ---
             if fc:
-                try:
-                    fc.set_mode_guided()("GUIDED")  # switch out of AUTO safely
-                    print("[ACTION] AUTO mode turned OFF (set to GUIDED).")
-                except Exception as e:
-                    print(f"[ERROR] Failed to change mode: {e}")
+                rc_pwm = get_rc_mode_switch(fc)
+                if rc_forcing_manual(rc_pwm):
+                    print("[SAFETY] RC is overriding → Forced MANUAL (script will NOT switch modes).")
+                else:
+                    try:
+                        fc.set_mode("MANUAL")
+                        print("[ACTION] AUTO mode turned OFF → MANUAL (object detected).")
+                    except Exception as e:
+                        print(f"[ERROR] Failed to change mode: {e}")
 
 
             # --- Stop timer and log capture time ---
@@ -379,11 +421,16 @@ while True:
     # Press 'a' to re-enable AUTO mode
     elif key == ord('a'):
         if fc:
-            try:
-                fc.set_mode_auto()
-                print("[ACTION] AUTO mode re-enabled.")
-            except Exception as e:
-                print(f"[ERROR] Failed to re-enable AUTO mode: {e}")
+            rc_pwm = get_rc_mode_switch(fc)
+            if rc_forcing_manual(rc_pwm):
+                print("[SAFETY] RC switch is in MANUAL → AUTO NOT allowed.")
+            else:
+                try:
+                    fc.set_mode("AUTO")
+                    print("[ACTION] AUTO mode re-enabled by user.")
+                except Exception as e:
+                    print(f"[ERROR] Failed to re-enable AUTO mode: {e}")
+
     # End Program 'q'
     elif key == ord('q'):
         break

@@ -1,3 +1,4 @@
+# This is an example script on how to set up pixhawk controllers
 from pymavlink import mavutil
 import time
 
