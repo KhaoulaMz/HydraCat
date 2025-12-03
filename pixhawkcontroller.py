@@ -399,7 +399,7 @@ class FlightControllerInterface:
     """
     def __init__(self, device: Optional[str] = None, baudrate: int = 115200,
                  source_system: int = 255, vid='2DAE', pid='1058',
-                 auto_play_tune = True):
+                 auto_play_tune = False):
         
 
         self.baudrate = baudrate
@@ -431,7 +431,7 @@ class FlightControllerInterface:
         return "unknown"
     
 
-    def find_pixhawk_port(self, vid: Optional[str] = None, pid: Optional[str] = None) -> str:
+    def find_pixhawk_port_v0(self, vid: Optional[str] = None, pid: Optional[str] = None) -> str:
         """Scan available serial ports and return the Pixhawk port."""
         vid = int((vid or self.vid), 16)
         pid = int((pid or self.pid), 16)
@@ -441,9 +441,28 @@ class FlightControllerInterface:
                 print(f"Found Pixhawk on {port.device}")
                 return port.device
         raise IOError("Pixhawk not found. Please check connection.")
+        
+    def find_pixhawk_port(self, vid: Optional[str] = None, pid: Optional[str] = None) -> str:
+        """Scan available serial ports and return the Pixhawk port."""
+        vid = int((vid or self.vid), 16)
+        pid = int((pid or self.pid), 16)
+        ports = list_ports.comports()
+        candidates = [p for p in ports if p.vid == vid and p.pid == pid]
+        if not candidates:
+            IOError("Pixhawk not found. Please check connection.")
+        candidates.sort(key = lambda p: p.device) 
+        chosen = candidates[0].device
+        return chosen
+        
 
-    def connect(self, timeout: int = 5):
+
+
+    def connect(self, timeout: int = 5, device = None):
         print(f"Connecting to flight controller on {self.device}...")
+        
+        if device is not None:
+            self.device = device
+            
 
         if self.device.startswith("tcp:") or self.device.startswith("udp:"):
             # TCP or UDP connection
@@ -461,6 +480,7 @@ class FlightControllerInterface:
 
         m = self.connection.wait_heartbeat(timeout=timeout)
         print("Heartbeat received. Connected.")
+        print(f"m: {m}")
         sleep(5)
         
         if self.auto_play_tune:
@@ -1519,15 +1539,16 @@ if SAFE_DEMO:
         # - If True -> short tunes/beeps on key events (connect/arm/close) where enabled.
         # - If False -> silent operation (good for logs & automation).
         # You control exactly where tones play inside class methods.
-        try:
-            fc.auto_play_tone = False  # set True for audible cues
-        except AttributeError:
-            fc.auto_play_tone = False  # default if missing
+        #try:
+         #   fc.auto_play_tone = False  # set True for audible cues
+        #except AttributeError:
+         #   fc.auto_play_tone = False  # default if missing
 
         # -----------------------------------------------------------------
         # CONNECT & INFO
         # -----------------------------------------------------------------
         fc.connect()     # waits for HEARTBEAT, sets vehicle family, populates info
+        #fc.connect(device = '/dev/ttyACM0')
         fc.print_info()  # safe after connect()
 
         # -----------------------------------------------------------------

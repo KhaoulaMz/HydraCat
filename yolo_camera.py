@@ -1,4 +1,5 @@
-# This version contains pikhawk
+
+# --- CORE IMPORTS ---
 import cv2
 import os
 import json
@@ -8,439 +9,387 @@ import numpy as np
 import screeninfo
 import torch
 import time
-# pip install pixhawkcontroller-0.0.2-py3-none-any.whl --no-deps --force-reinstall --ignore-requires-python
-# pip install pyserial, pymavlink
-from pixhawkcontroller import FlightControllerInterface, TonesQb, find_usb_vid_pid
+
+# --- MAVLINK ---
 from pymavlink import mavutil
+from pixhawkcontroller import *
 
-#sudo chmod a+rw /dev/ttyACM2
+# To run mav proxy go to terminal and enter this:
+# mavproxy.py
 
-# Create folder for picture collection if it doesn't exist
+
+# -------------------------------------------------------------
+# 1. PIC FOLDER
+# -------------------------------------------------------------
 PIC_DIR = "piccollection"
 os.makedirs(PIC_DIR, exist_ok=True)
 
-# --- Configuration ---
-CONFIDENCE_THRESHOLD = 0.6 # Yolo needs a confidence of 60% to detect the confirm the object
+CONFIDENCE_THRESHOLD = 0.6
 RED_ZONE = {"x1": 200, "y1": 150, "x2": 450, "y2": 350}
-default_model = "yolov8n.pt" # YOLO model, light weight but low accuracy
 
-best_file = 'notebooks/train13/weights/best.pt' # Forhad's model
+MODEL_PATH = "yolov8n.pt"
 
-MODEL_PATH = default_model
+# -------------------------------------------------------------
+# 2. CONNECT TO PIXHAWK VIA MAVLINK (SAFE + RELIABLE)
+# -------------------------------------------------------------
 
-# --- Detect what USB Port is connected --- 
-print("-------------------------------------------------------------")
-print("PIXHAWK:")
-print("\n[INFO] Scanning USB ports for Pixhawk devices...")
-find_usb_vid_pid()
-print("")  # spacing
+def connect_pixhawk():
+    possible_ports = ["/dev/ttyACM0", "/dev/ttyACM1", "/dev/ttyUSB0"]
+    master = None
 
-# --- Connect to Pixhawk via MAVLink ---
-print("-------------------------------------------------------------")
-print("PIXHAWK:")
-
-try:
-    fc = FlightControllerInterface("/dev/ttyACM0")
-
-    # First, explicitly connect
-    fc.connect()
-    print("[INFO] Pixhawk connected successfully.")
-
-    # Arm if available
-    if hasattr(fc, "arm"):
-        fc.arm()
-        print("[INFO] Pixhawk armed.")
-
-
-    def get_rc_mode_switch(fc):
-        """
-        Returns PWM value for RC Channel 5 (flight mode switch).
-        """
+    for port in possible_ports:
         try:
-            msg = fc.master.recv_match(type='RC_CHANNELS', blocking=False)
-            if msg:
-                return msg.chan5_raw
+            print(f"[INFO] Trying Pixhawk on {port}...")
+            master = mavutil.mavlink_connection(port, baud=115200)
+            master.wait_heartbeat(timeout=5)
+            print(f"[INFO] Connected on {port}")
+            return master
         except:
             pass
-        return None
+
+    print("[ERROR] Could not connect to Pixhawk on ANY port.")
+    return None
 
 
-    def rc_forcing_manual(pwm):
-        """
-        Returns True if RC mode switch forces MANUAL.
-        Typically PWM < 1400 = MANUAL position.
-        """
-        if pwm is None:
-            return False
-        return pwm < 1400
+def arm_pixhawk(master):
+    try:
+        
+        master.arducopter_arm()  # works for ArduPilot vehicles, including Rover
+        print("[INFO] Pixhawk armed.")
+    except Exception as e:
+        print(f"[ERROR] Failed to arm Pixhawk: {e}")
 
 
-    # Try one of these for the Pixhawk modes:
-    # AUTO:
-    #   fc.set_mode("AUTO")          # Most reliable
-    #   fc.set_mode_auto()           # Helper function (if supported)
+def set_mode(master, mode_name):
+    try:
+        mode_id = master.mode_mapping()[mode_name]
+        master.mav.set_mode_send(
+            master.target_system,
+            mavutil.mavlink.MAV_MODE_FLAG_CUSTOM_MODE_ENABLED,
+            mode_id
+        )
+        print(f"[MODE] Set to {mode_name}")
+    except Exception as e:
+        print(f"[ERROR] Failed to set mode {mode_name}: {e}")
 
-    # MANUAL:
-    #   fc.set_mode("MANUAL")        # Recommended for switching to pilot control
-    #   fc.set_mode_manual()         # Only if your library provides it
 
-    # GUIDED:
-    #   fc.set_mode("GUIDED")        # Standard MAVLink command
-    #   fc.set_mode_guided()         # Helper function (if implemented)
+# --- RC OVERRIDE HELPERS ---
+
+def get_rc_mode_switch(master):
+    """
+    Reads the current PWM value from RC Channel 5 (flight-mode switch).
+    This tells the script which mode the RC transmitter is commanding.
+    Returns the raw PWM integer or None if unavailable.
+    """
+    try:
+        msg = master.recv_match(type='RC_CHANNELS', blocking=False)
+        if msg:
+            return msg.chan6_raw
+    except:
+        pass
+    return None
 
 
-    # Set a mode if available
-    if hasattr(fc, "set_mode"):
-        fc.set_mode("AUTO")  # or "AUTO" depending on what you want
-        print("[INFO] Mode set to AUTO.")
+def rc_forcing_manual(pwm):
+    """
+    Returns True if the RC mode switch is currently forcing MANUAL mode.
+    For most radios, PWM < 1400 = manual position.
+    Used to ensure the script never overrides the pilot's manual control.
+    """
+    if pwm is None:
+        return False
+    return pwm > 1500
 
-except Exception as e:
-    print(f"[ERROR] Pixhawk connection failed: {e}")
+
+def print_pixhawk_connection_info(master, port_used):
+    """
+    Prints all useful connection details about the Pixhawk / ArduPilot system.
+    """
+
+    print("\n-------------------------------------------------------------")
+    print("📡 PIXHAWK CONNECTION DETAILS")
+    print("-------------------------------------------------------------")
+
+    print(f"[INFO] Connected Port: {port_used}")
+    print(f"[INFO] Baud Rate: {master.baud}")
+
+    # HEARTBEAT info (vehicle type, autopilot type, system/component ID)
+    hb = master.wait_heartbeat(timeout=5)
+    print("\n[HEARTBEAT]")
+    print(f"  System ID:       {hb.get_srcSystem()}")
+    print(f"  Component ID:    {hb.get_srcComponent()}")
+
+    # Vehicle type
+    vehicle_type = mavutil.mavlink.enums['MAV_TYPE'][hb.type].name \
+        if hb.type in mavutil.mavlink.enums['MAV_TYPE'] else "UNKNOWN"
+    print(f"  Vehicle Type:    {vehicle_type}")
+
+    # Autopilot type
+    autopilot_type = mavutil.mavlink.enums['MAV_AUTOPILOT'][hb.autopilot].name \
+        if hb.autopilot in mavutil.mavlink.enums['MAV_AUTOPILOT'] else "UNKNOWN"
+    print(f"  Autopilot Type:  {autopilot_type}")
+
+    # Flight modes available
+    print("\n[AVAILABLE MODES]")
+    try:
+        for mode, mode_id in master.mode_mapping().items():
+            print(f"  {mode:<10} → {mode_id}")
+    except:
+        print("  Unable to read flight mode mapping.")
+
+    # Parameter count
+    print("\n[PARAMETERS]")
+    try:
+        master.param_fetch_all()
+        params = master.params
+        print(f"  Total Parameters Loaded: {len(params)}")
+
+        # Optional: print common rover parameters
+        common = ["RTL_SPEED", "CRUISE_SPEED", "CRUISE_THROTTLE", "FLTMODE_CH"]
+        for p in common:
+            if p in params:
+                print(f"  {p:<15} = {params[p]}")
+    except:
+        print("  Unable to fetch parameters.")
+
+    # Link health
+    print("\n[LINK STATUS]")
+    print(f"  Link OK: {master.target_system is not None}")
+
+    print("-------------------------------------------------------------\n")
 
 
 print("-------------------------------------------------------------")
+print("PIXHAWK:")
+
+master = connect_pixhawk()
+
+if master:
+    arm_pixhawk(master)
+    set_mode(master, "AUTO")   # starting mode
+else:
+    print("[WARNING] Continuing without Pixhawk control.")
 
 
-# --- show PyTorch device info only if CUDA is available ---
+# -------------------------------------------------------------
+# 3. CUDA / TORCH
+# -------------------------------------------------------------
 print("-------------------------------------------------------------")
 print("PyTorch + Cuda: ")
 print("PyTorch version:", torch.__version__)
+
 if torch.cuda.is_available():
     print("CUDA available:", True)
-    print("Current device:", torch.cuda.current_device())
-    print("Device name:", torch.cuda.get_device_name(torch.cuda.current_device()))
+    print("Device:", torch.cuda.get_device_name(torch.cuda.current_device()))
     device = 'cuda'
 else:
-    print("CUDA not available, using CPU only.")
+    print("CUDA not available, using CPU.")
     device = 'cpu'
-print("-------------------------------------------------------------")
 
 # Load YOLO model
 model = YOLO(MODEL_PATH).to(device)
 
 
-# Initialize camera
+# -------------------------------------------------------------
+# 4. CAMERA INIT
+# -------------------------------------------------------------
 cap = cv2.VideoCapture(0)
 object_in_zone = False
 alert_active = False
-cleared_printed = True  # prevents CLEARED spam
+cleared_printed = True
+flip_vertical = False
 
-# --- Camera info ---
 print("-------------------------------------------------------------")
 print("CAMERA SETUP:")
 width = cap.get(cv2.CAP_PROP_FRAME_WIDTH)
 height = cap.get(cv2.CAP_PROP_FRAME_HEIGHT)
-fps  = cap.get(cv2.CAP_PROP_FPS)
-print(f"[INFO] Camera default resolution: {width} x {height}")
-print(f"[INFO] Default FPS: {fps}")
+fps = cap.get(cv2.CAP_PROP_FPS)
+print(f"[INFO] Camera: {width}x{height}, {fps} FPS")
 
-print("[INFO] Starting YOLO Red-Zone Monitor...")
-print("[INFO] Press 'q' to quit.")
-print("[INFO] Press 's' to start timer.")
-print("-------------------------------------------------------------")
+print("[INFO] Press 'q' to quit | 's' start timer | 'p' flip | 'a' AUTO mode")
 
-# --- Create adjustable window ---
 WIN_NAME = "YOLO Red Zone"
-cv2.namedWindow("YOLO Red Zone", cv2.WINDOW_NORMAL)
-cv2.setWindowProperty("YOLO Red Zone", cv2.WND_PROP_TOPMOST, 1)  # pop-up on top
-cv2.moveWindow("YOLO Red Zone", 100, 80)  # where it appears
-# IF USING WEBCAM... SET TO 640, 480
-# IF USING SECURITY CAM ... SET TO 1280, 720
-cv2.resizeWindow("YOLO Red Zone", 640, 480)  # initial window size (keeps quality sharp)
-
-# Get screen resolution to center the live feed
+cv2.namedWindow(WIN_NAME, cv2.WINDOW_NORMAL)
+cv2.setWindowProperty(WIN_NAME, cv2.WND_PROP_TOPMOST, 1)
+cv2.resizeWindow(WIN_NAME, 640, 480)
 
 monitor = screeninfo.get_monitors()[0]
 screen_w, screen_h = monitor.width, monitor.height
-# IF USING WEBCAM... SET TO 640, 480
-# IF USING SECURITY CAM ... SET TO 1280, 720
+
 target_w, target_h = 640, 480
 
-
-
-# Variables for timer until object detection
 stopwatch_on = False
 start_time = None
+last_detected_labels = []
 
-last_detected_labels = set()  # Track labels currently visible
 
-flip_vertical = False  # Track if camera should be upside down
-
+# -------------------------------------------------------------
+# 5. MAIN LOOP
+# -------------------------------------------------------------
 while True:
     ret, frame = cap.read()
     if not ret:
-        print("Failed to capture frame.")
+        print("[ERROR] Failed to capture frame.")
         break
 
-    frame = cv2.flip(frame, 1)  # flip horizontally, mirror effect
+    frame = cv2.flip(frame, 1)
 
     if flip_vertical:
-        frame = cv2.flip(frame, 0)  # flip vertically when enabled
+        frame = cv2.flip(frame, 0)
 
     height, width = frame.shape[:2]
 
-    # Draw red zone, NOW ITS GREEN
-    cv2.rectangle(frame,
-                  (RED_ZONE["x1"], RED_ZONE["y1"]),
-                  (RED_ZONE["x2"], RED_ZONE["y2"]),
-                  (0, 255, 0), 3)
+    # Draw green zone
+    cv2.rectangle(frame, (RED_ZONE["x1"], RED_ZONE["y1"]),
+                  (RED_ZONE["x2"], RED_ZONE["y2"]), (0, 255, 0), 3)
 
     # Run YOLO
     results = model(frame, verbose=False)
+
     detections_in_zone = []
-    
-    # --- YOLO detection, draw boxes, and prepare for "new object" detection ---
     current_labels = []
-    detected_objects = []  # store info for logging
-    detections_in_zone = []
-    
+    detected_objects = []
+
     for r in results:
         for box in r.boxes:
             x1, y1, x2, y2 = map(int, box.xyxy[0])
             conf = float(box.conf[0])
             cls = int(box.cls[0])
             label = model.names[cls]
-            timestamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-    
+            ts = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+
             if conf < CONFIDENCE_THRESHOLD:
                 continue
-    
-            # Object center
-            cx, cy = (x1 + x2) // 2, (y1 + y2) // 2
-    
-            # Inside red zone?
+
+            cx = (x1 + x2) // 2
+            cy = (y1 + y2) // 2
+
             inside_zone = (
-                RED_ZONE["x1"] <= cx <= RED_ZONE["x2"]
-                and RED_ZONE["y1"] <= cy <= RED_ZONE["y2"]
+                RED_ZONE["x1"] <= cx <= RED_ZONE["x2"] and
+                RED_ZONE["y1"] <= cy <= RED_ZONE["y2"]
             )
-    
-            # Yellow normally, RED if inside red zone
-            color = (0, 255, 255) if not inside_zone else (0, 0, 255)
-    
-            # Draw the bounding box and label
+
+            color = (0, 0, 255) if inside_zone else (0, 255, 255)
+
             cv2.rectangle(frame, (x1, y1), (x2, y2), color, 3)
-            cv2.putText(frame, f"{label} {conf:.2f}", (x1, y1 - 8),
-                        cv2.FONT_HERSHEY_SIMPLEX, 0.6, color, 2)
+            cv2.putText(frame, f"{label} {conf:.2f}",
+                        (x1, y1 - 8), cv2.FONT_HERSHEY_SIMPLEX, 0.6, color, 2)
             cv2.circle(frame, (cx, cy), 4, color, -1)
-    
-            # Track detection info
+
             current_labels.append(label)
             detected_objects.append((label, conf))
-    
+
             if inside_zone:
                 detections_in_zone.append({
                     "name": label,
                     "confidence": round(conf, 2),
-                    "timestamp": timestamp,
+                    "timestamp": ts,
                     "coords": (x1, y1, x2, y2)
                 })
 
-    # Initialize memory variable once
-    if 'last_detected_labels' not in locals():
-        last_detected_labels = []
-    
-    # If timer is running, check if a new object type or an extra instance appears
-    if stopwatch_on:
-        from collections import Counter
-        current_counts = Counter(current_labels)
-        last_counts = Counter(last_detected_labels)
-    
-        new_object_found = False
-        new_label = None
-        new_conf = 0.0
-    
-        for lbl, count in current_counts.items():
-            if count > last_counts.get(lbl, 0):
-                new_object_found = True
-                new_label = lbl
-                new_conf = next((conf for l, conf in detected_objects if l == lbl), 0)
-                break
-    
-        if new_object_found:
-            stopwatch_on = False
-            final_time = time.time() - start_time
-            tstamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-    
-            print(f"[INFO] Timer stopped! New '{new_label}' detected after {final_time:.2f}s (conf={new_conf:.2f})")
-    
-            with open("timecapture.txt", "a") as f:
-                f.write(f"{tstamp} - Object: {new_label}, Confidence: {new_conf:.2f}, Detection Time: {final_time:.2f}s\n")
-    
-            print("[INFO] Detection time saved to timecapture.txt")
-    
-    # Update for next frame
+    # Track labels
     last_detected_labels = current_labels.copy()
-
 
     object_in_zone = len(detections_in_zone) > 0
 
-
-    # --- Timer display (if running) ---
-    if stopwatch_on and start_time is not None:
-        elapsed = time.time() - start_time
-        cv2.putText(frame, f"Timer: {elapsed:.2f}s", (10, 50),
-                    cv2.FONT_HERSHEY_SIMPLEX, 0.7, (255, 255, 255), 2)
-        
-
-    # save every detected object frame
-    # detection_frame = os.path.join(PIC_DIR, f"det_{label}_{timestamp.replace(':','-').replace(' ','_')}.jpg")
-    # cv2.imwrite(detection_frame, frame)
-
-
-    # --- Red-zone entry/exit logic with coordinate and timestamp logging ---
+    # -------------------------------------------------------------
+    # RED-ZONE TRIGGER → FORCE MANUAL MODE (IF RC ALLOWS)
+    # -------------------------------------------------------------
     if object_in_zone:
         if not alert_active:
             alert_active = True
-            cleared_printed = False
-            t = datetime.now()
+            ts = datetime.now()
 
-            # Entry log with full coordinate info
-            alert = {
-                "event": "Object ENTERED red zone",
-                "timestamp": t.strftime("%Y-%m-%d %H:%M:%S"),
-                "objects": [{
-                    "name": d["name"],
-                    "confidence": d["confidence"],
-                    "coords": d["coords"]
-                } for d in detections_in_zone]
-            }
+            print("[ALERT] Object entered the red zone!")
 
-            with open("yolo_redzone_log.txt", "a") as f:
-                f.write(json.dumps(alert) + "\n")
-
-            snap = os.path.join(PIC_DIR, f"redzone_capture_{t.strftime('%H%M%S')}.jpg")
-            cv2.imwrite(snap, frame)
-            print(f"[ALERT] Object entered red zone! Snapshot saved: {snap}")
-            
-            # --- Disable AUTO mode on detection ---
-            if fc:
-                rc_pwm = get_rc_mode_switch(fc)
+            if master:
+                rc_pwm = get_rc_mode_switch(master)
                 if rc_forcing_manual(rc_pwm):
-                    print("[SAFETY] RC is overriding → Forced MANUAL (script will NOT switch modes).")
+                    # RC is already forcing MANUAL – do not try to change modes
+                    print("[SAFETY] RC switch is in MANUAL → script will NOT change mode.")
                 else:
-                    try:
-                        fc.set_mode("MANUAL")
-                        print("[ACTION] AUTO mode turned OFF → MANUAL (object detected).")
-                    except Exception as e:
-                        print(f"[ERROR] Failed to change mode: {e}")
+                    print("[ACTION] Switching to MANUAL mode (AUTO off)")
+                    set_mode(master, "MANUAL")
 
-
-            # --- Stop timer and log capture time ---
-            if stopwatch_on:
-                stopwatch_on = False
-                final_time = time.time() - start_time
-                print(f"[INFO] Timer stopped! Elapsed: {final_time:.2f} seconds")
-            
-                with open("timecapture.txt", "a") as f:
-                    f.write(f"{datetime.now().strftime('%Y-%m-%d %H:%M:%S')} - Capture Time: {final_time:.2f} seconds\n")
-            
-                print("[INFO] Capture time saved to timecapture.txt")
-
+            # Save snapshot
+            snap = os.path.join(PIC_DIR, f"redzone_{ts.strftime('%H%M%S')}.jpg")
+            cv2.imwrite(snap, frame)
+            print(f"[INFO] Snapshot saved: {snap}")
 
     else:
-        if alert_active:  # means object just left the zone
-            t = datetime.now()
-
-            # Exit log
-            exit_event = {
-                "event": "Object LEFT red zone",
-                "timestamp": t.strftime("%Y-%m-%d %H:%M:%S")
-            }
-
-            with open("yolo_redzone_log.txt", "a") as f:
-                f.write(json.dumps(exit_event) + "\n")
-
-            print("[CLEARED] Object left red zone.")
+        if alert_active:
+            print("[CLEARED] Red zone cleared.")
             alert_active = False
 
-
-    # Overlay info
+    # -------------------------------------------------------------
+    # Draw top info bar
+    # -------------------------------------------------------------
     cv2.rectangle(frame, (0, 0), (width, 25), (0, 0, 0), -1)
-    cv2.putText(frame, f"Red Zone Active - {datetime.now().strftime('%H:%M:%S')} (q = quit) (s = start timer) (p = flip camera) (a = automode on)",
-                (10, 18), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (0, 255, 0), 1)
+    cv2.putText(
+        frame,
+        f"Red Zone - {datetime.now().strftime('%H:%M:%S')} | q quit | s timer | p flip | a AUTO",
+        (10, 18),
+        cv2.FONT_HERSHEY_SIMPLEX, 0.5,
+        (0, 255, 0), 1
+    )
 
-    # --- Create black background to center 640x480 feed ---
-    canvas = np.zeros((screen_h, screen_w, 3), dtype=np.uint8)
-    x_offset = (screen_w - target_w) // 2
-    y_offset = (screen_h - target_h) // 2
-    canvas[y_offset:y_offset + target_h, x_offset:x_offset + target_w] = cv2.resize(frame, (target_w, target_h))
-
-    # Show live feed (resizable window)
-    # ----- Letterbox center the 640x480 feed inside the current window -----
-    # IF USING WEBCAM... SET TO 640, 480
-    # IF USING SECURITY CAM ... SET TO 1280, 720
-    target_w, target_h = 640, 480
-
-    # Current window rectangle (x, y, w, h)
+    # -------------------------------------------------------------
+    # Window rendering (resize safe)
+    # -------------------------------------------------------------
     _, _, win_w, win_h = cv2.getWindowImageRect(WIN_NAME)
 
-    # Safety in case the window is minimized or returns 0
     win_w = max(win_w, 1)
     win_h = max(win_h, 1)
-
-    # Create a black canvas matching the *current window* size
     canvas = np.zeros((win_h, win_w, 3), dtype=np.uint8)
 
-    # If the window is smaller than 640x480, scale the preview down to fit;
-    # otherwise keep it exactly 640x480.
-    if win_w < target_w or win_h < target_h:
-        scale = min(win_w / target_w, win_h / target_h)
-        disp_w = max(1, int(target_w * scale))
-        disp_h = max(1, int(target_h * scale))
-    else:
-        disp_w, disp_h = target_w, target_h
+    scale = min(win_w / target_w, win_h / target_h)
+    disp_w = max(1, int(target_w * scale))
+    disp_h = max(1, int(target_h * scale))
 
     preview = cv2.resize(frame, (disp_w, disp_h), interpolation=cv2.INTER_NEAREST)
 
-    # Center the preview inside the window
     x0 = (win_w - disp_w) // 2
     y0 = (win_h - disp_h) // 2
     canvas[y0:y0+disp_h, x0:x0+disp_w] = preview
 
     cv2.imshow(WIN_NAME, canvas)
 
-
-    # Quit key
+    # -------------------------------------------------------------
+    # KEY HANDLING
+    # -------------------------------------------------------------
     key = cv2.waitKey(1) & 0xFF
-    # Start timer 's'
-    if key == ord('s'):
-        if not stopwatch_on:
-            start_time = time.time()
-            stopwatch_on = True
-            print("[INFO] Timer started.")
-        else:
-            stopwatch_on = False
-            print("[INFO] Timer manually stopped.")
-    # Flip Camera upside down 'p'
+
+    if key == ord('q'):
+        break
+
     elif key == ord('p'):
         flip_vertical = not flip_vertical
-        if flip_vertical:
-            print("[INFO] Camera feed flipped upside down.")
-        else:
-            print("[INFO] Camera feed returned to normal orientation.")
-    # Press 'a' to re-enable AUTO mode
-    elif key == ord('a'):
-        if fc:
-            rc_pwm = get_rc_mode_switch(fc)
-            if rc_forcing_manual(rc_pwm):
-                print("[SAFETY] RC switch is in MANUAL → AUTO NOT allowed.")
-            else:
-                try:
-                    fc.set_mode("AUTO")
-                    print("[ACTION] AUTO mode re-enabled by user.")
-                except Exception as e:
-                    print(f"[ERROR] Failed to re-enable AUTO mode: {e}")
+        print("[INFO] Camera flipped:", flip_vertical)
 
-    # End Program 'q'
-    elif key == ord('q'):
-        break
-# Close connection to Pixhawk before closing program
-if fc:
+    elif key == ord('a'):  # RE-ENABLE AUTO MODE (IF RC ALLOWS)
+        if master:
+            rc_pwm = get_rc_mode_switch(master)
+            if rc_forcing_manual(rc_pwm):
+                print("[SAFETY] RC switch is forcing MANUAL → cannot switch to AUTO.")
+            else:
+                print("[ACTION] Switching to AUTO mode")
+                set_mode(master, "AUTO")
+
+    elif key == ord('s'):  # Start timer
+        start_time = time.time()
+        stopwatch_on = True
+        print("[INFO] Timer started.")
+
+
+# -------------------------------------------------------------
+# CLEANUP
+# -------------------------------------------------------------
+if master:
     try:
-        fc.close()
+        master.close()
         print("[INFO] Pixhawk connection closed.")
     except:
         pass
 
 cap.release()
-cv2.destroyAllWindows()
+cv2.destroyAllWindows() 
