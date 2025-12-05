@@ -1,4 +1,3 @@
-
 # --- CORE IMPORTS ---
 import cv2
 import os
@@ -10,12 +9,11 @@ import screeninfo
 import torch
 import time
 
-# --- MAVLINK ---
-from pymavlink import mavutil
-from pixhawkcontroller import *
+# --- PIXHAWK CONTROLLER (Forhad's file) ---
+from pixhawkcontroller import FlightControllerInterface
 
-# To run mav proxy go to terminal and enter this:
-# mavproxy.py
+# To run MAVProxy, in a terminal:
+#   mavproxy.py
 
 
 # -------------------------------------------------------------
@@ -30,145 +28,31 @@ RED_ZONE = {"x1": 200, "y1": 150, "x2": 450, "y2": 350}
 MODEL_PATH = "yolov8n.pt"
 
 # -------------------------------------------------------------
-# 2. CONNECT TO PIXHAWK VIA MAVLINK (SAFE + RELIABLE)
+# 2. CONNECT TO PIXHAWK USING FlightControllerInterface
 # -------------------------------------------------------------
-
-def connect_pixhawk():
-    possible_ports = ["/dev/ttyACM0", "/dev/ttyACM1", "/dev/ttyUSB0"]
-    master = None
-
-    for port in possible_ports:
-        try:
-            print(f"[INFO] Trying Pixhawk on {port}...")
-            master = mavutil.mavlink_connection(port, baud=115200)
-            master.wait_heartbeat(timeout=5)
-            print(f"[INFO] Connected on {port}")
-            return master
-        except:
-            pass
-
-    print("[ERROR] Could not connect to Pixhawk on ANY port.")
-    return None
-
-
-def arm_pixhawk(master):
-    try:
-        
-        master.arducopter_arm()  # works for ArduPilot vehicles, including Rover
-        print("[INFO] Pixhawk armed.")
-    except Exception as e:
-        print(f"[ERROR] Failed to arm Pixhawk: {e}")
-
-
-def set_mode(master, mode_name):
-    try:
-        mode_id = master.mode_mapping()[mode_name]
-        master.mav.set_mode_send(
-            master.target_system,
-            mavutil.mavlink.MAV_MODE_FLAG_CUSTOM_MODE_ENABLED,
-            mode_id
-        )
-        print(f"[MODE] Set to {mode_name}")
-    except Exception as e:
-        print(f"[ERROR] Failed to set mode {mode_name}: {e}")
-
-
-# --- RC OVERRIDE HELPERS ---
-
-def get_rc_mode_switch(master):
-    """
-    Reads the current PWM value from RC Channel 5 (flight-mode switch).
-    This tells the script which mode the RC transmitter is commanding.
-    Returns the raw PWM integer or None if unavailable.
-    """
-    try:
-        msg = master.recv_match(type='RC_CHANNELS', blocking=False)
-        if msg:
-            return msg.chan6_raw
-    except:
-        pass
-    return None
-
-
-def rc_forcing_manual(pwm):
-    """
-    Returns True if the RC mode switch is currently forcing MANUAL mode.
-    For most radios, PWM < 1400 = manual position.
-    Used to ensure the script never overrides the pilot's manual control.
-    """
-    if pwm is None:
-        return False
-    return pwm > 1500
-
-
-def print_pixhawk_connection_info(master, port_used):
-    """
-    Prints all useful connection details about the Pixhawk / ArduPilot system.
-    """
-
-    print("\n-------------------------------------------------------------")
-    print("📡 PIXHAWK CONNECTION DETAILS")
-    print("-------------------------------------------------------------")
-
-    print(f"[INFO] Connected Port: {port_used}")
-    print(f"[INFO] Baud Rate: {master.baud}")
-
-    # HEARTBEAT info (vehicle type, autopilot type, system/component ID)
-    hb = master.wait_heartbeat(timeout=5)
-    print("\n[HEARTBEAT]")
-    print(f"  System ID:       {hb.get_srcSystem()}")
-    print(f"  Component ID:    {hb.get_srcComponent()}")
-
-    # Vehicle type
-    vehicle_type = mavutil.mavlink.enums['MAV_TYPE'][hb.type].name \
-        if hb.type in mavutil.mavlink.enums['MAV_TYPE'] else "UNKNOWN"
-    print(f"  Vehicle Type:    {vehicle_type}")
-
-    # Autopilot type
-    autopilot_type = mavutil.mavlink.enums['MAV_AUTOPILOT'][hb.autopilot].name \
-        if hb.autopilot in mavutil.mavlink.enums['MAV_AUTOPILOT'] else "UNKNOWN"
-    print(f"  Autopilot Type:  {autopilot_type}")
-
-    # Flight modes available
-    print("\n[AVAILABLE MODES]")
-    try:
-        for mode, mode_id in master.mode_mapping().items():
-            print(f"  {mode:<10} → {mode_id}")
-    except:
-        print("  Unable to read flight mode mapping.")
-
-    # Parameter count
-    print("\n[PARAMETERS]")
-    try:
-        master.param_fetch_all()
-        params = master.params
-        print(f"  Total Parameters Loaded: {len(params)}")
-
-        # Optional: print common rover parameters
-        common = ["RTL_SPEED", "CRUISE_SPEED", "CRUISE_THROTTLE", "FLTMODE_CH"]
-        for p in common:
-            if p in params:
-                print(f"  {p:<15} = {params[p]}")
-    except:
-        print("  Unable to fetch parameters.")
-
-    # Link health
-    print("\n[LINK STATUS]")
-    print(f"  Link OK: {master.target_system is not None}")
-
-    print("-------------------------------------------------------------\n")
-
 
 print("-------------------------------------------------------------")
 print("PIXHAWK:")
 
-master = connect_pixhawk()
+fc = None  # Flight controller interface
 
-if master:
-    arm_pixhawk(master)
-    set_mode(master, "AUTO")   # starting mode
-else:
-    print("[WARNING] Continuing without Pixhawk control.")
+try:
+    # Auto-detect Cube Orange+ over USB using VID/PID from pixhawkcontroller.py
+    fc = FlightControllerInterface()        # uses default vid='2DAE', pid='1058'
+    fc.connect()                            # waits for HEARTBEAT, sets family, populates info
+    fc.print_info()                         # print detailed FC info (vendor, FW, type, etc.)
+
+    # Optional: quick telemetry snapshot (mode, GPS, battery, etc.)
+    fc.print_telemetry()
+
+    # Arm and start in AUTO mode (mission-following)
+    fc.arm()
+    time.sleep(1.0)
+    fc.set_mode("AUTO")                     # Rover AUTO = follow mission waypoints
+
+except Exception as e:
+    print(f"[WARNING] Could not initialize Pixhawk via FlightControllerInterface: {e}")
+    fc = None
 
 
 # -------------------------------------------------------------
@@ -206,7 +90,7 @@ height = cap.get(cv2.CAP_PROP_FRAME_HEIGHT)
 fps = cap.get(cv2.CAP_PROP_FPS)
 print(f"[INFO] Camera: {width}x{height}, {fps} FPS")
 
-print("[INFO] Press 'q' to quit | 's' start timer | 'p' flip | 'a' AUTO mode")
+print("[INFO] Press 'q' to quit | 's' start timer | 'p' flip | 'a' request AUTO mode")
 
 WIN_NAME = "YOLO Red Zone"
 cv2.namedWindow(WIN_NAME, cv2.WINDOW_NORMAL)
@@ -239,7 +123,7 @@ while True:
 
     height, width = frame.shape[:2]
 
-    # Draw green zone
+    # Draw green (target) red zone
     cv2.rectangle(frame, (RED_ZONE["x1"], RED_ZONE["y1"]),
                   (RED_ZONE["x2"], RED_ZONE["y2"]), (0, 255, 0), 3)
 
@@ -293,7 +177,7 @@ while True:
     object_in_zone = len(detections_in_zone) > 0
 
     # -------------------------------------------------------------
-    # RED-ZONE TRIGGER → FORCE MANUAL MODE (IF RC ALLOWS)
+    # RED-ZONE TRIGGER → REQUEST MANUAL MODE
     # -------------------------------------------------------------
     if object_in_zone:
         if not alert_active:
@@ -302,14 +186,17 @@ while True:
 
             print("[ALERT] Object entered the red zone!")
 
-            if master:
-                rc_pwm = get_rc_mode_switch(master)
-                if rc_forcing_manual(rc_pwm):
-                    # RC is already forcing MANUAL – do not try to change modes
-                    print("[SAFETY] RC switch is in MANUAL → script will NOT change mode.")
-                else:
-                    print("[ACTION] Switching to MANUAL mode (AUTO off)")
-                    set_mode(master, "MANUAL")
+            if fc:
+                print("[ACTION] Requesting MANUAL mode (AUTO off)")
+                try:
+                    changed = fc.set_mode("MANUAL")  # Rover MANUAL = pilot/RC control
+                    if not changed:
+                        print("[WARN] Pixhawk rejected MANUAL mode. "
+                              "Possible reasons: RC mode switch overriding, prechecks, or vehicle state.")
+                    else:
+                        fc.print_telemetry()
+                except Exception as e:
+                    print(f"[ERROR] Failed to request MANUAL mode: {e}")
 
             # Save snapshot
             snap = os.path.join(PIC_DIR, f"redzone_{ts.strftime('%H%M%S')}.jpg")
@@ -327,7 +214,7 @@ while True:
     cv2.rectangle(frame, (0, 0), (width, 25), (0, 0, 0), -1)
     cv2.putText(
         frame,
-        f"Red Zone - {datetime.now().strftime('%H:%M:%S')} | q quit | s timer | p flip | a AUTO",
+        f"Red Zone - {datetime.now().strftime('%H:%M:%S')} | q quit | s timer | p flip | a request AUTO",
         (10, 18),
         cv2.FONT_HERSHEY_SIMPLEX, 0.5,
         (0, 255, 0), 1
@@ -366,14 +253,18 @@ while True:
         flip_vertical = not flip_vertical
         print("[INFO] Camera flipped:", flip_vertical)
 
-    elif key == ord('a'):  # RE-ENABLE AUTO MODE (IF RC ALLOWS)
-        if master:
-            rc_pwm = get_rc_mode_switch(master)
-            if rc_forcing_manual(rc_pwm):
-                print("[SAFETY] RC switch is forcing MANUAL → cannot switch to AUTO.")
-            else:
-                print("[ACTION] Switching to AUTO mode")
-                set_mode(master, "AUTO")
+    elif key == ord('a'):  # REQUEST AUTO MODE AGAIN
+        if fc:
+            print("[ACTION] Requesting AUTO mode (resume mission)")
+            try:
+                changed = fc.set_mode("AUTO")   # Rover AUTO = mission waypoints
+                if not changed:
+                    print("[WARN] Pixhawk rejected AUTO mode. "
+                          "Check RC mode switch, mission state, or prechecks.")
+                else:
+                    fc.print_telemetry()
+            except Exception as e:
+                print(f"[ERROR] Failed to request AUTO mode: {e}")
 
     elif key == ord('s'):  # Start timer
         start_time = time.time()
@@ -384,12 +275,14 @@ while True:
 # -------------------------------------------------------------
 # CLEANUP
 # -------------------------------------------------------------
-if master:
+if fc:
     try:
-        master.close()
+        # Optional: disarm before closing, if you want
+        fc.check_arm_status()
+        fc.close()
         print("[INFO] Pixhawk connection closed.")
-    except:
-        pass
+    except Exception as e:
+        print(f"[WARN] Error while closing Pixhawk connection: {e}")
 
 cap.release()
-cv2.destroyAllWindows() 
+cv2.destroyAllWindows()
