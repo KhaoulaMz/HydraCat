@@ -71,7 +71,7 @@ http://localhost:5002/bess/engineering
 
 <h2>Installation</h2>
 
-<pre><code>pip install flask opencv-python numpy psutil ultralytics</code></pre>
+<pre><code>pip install flask opencv-python numpy psutil ultralytics matplotlib shap</code></pre>
 
 <h2>Usage</h2>
 
