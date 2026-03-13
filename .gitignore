@@ -1,0 +1,9 @@
+# Ignore redzone captured images
+redzone_capture_*.jpg
+
+# Ignore logs
+*.log
+
+# Ignore Python cache
+__pycache__/
+*.pyc

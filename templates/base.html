@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}Dashboard{% endblock %}</title>
+
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/main.css') }}">
+
+    {% block head_extra %}{% endblock %}
+</head>
+<body>
+
+<!-- Shared Navigation -->
+<nav class="top-nav">
+
+    <div class="logo">
+        <img src="{{ url_for('static', filename='images/Logo_Initials_White.png') }}" alt="Logo" class="logo-img">
+        <h1>HydraCat Digital Twin</h1>
+    </div>
+
+    <div class="nav-menu">
+        <a href="/" class="nav-link">Dashboard</a>
+
+        <div class="dropdown">
+            <button class="nav-link dropdown-btn">
+                <i class="fas fa-battery-three-quarters"></i> BESS
+                <i class="fas fa-chevron-down small-icon"></i>
+            </button>
+            <div class="dropdown-content">
+                <a href="/bess/monitoring">Monitoring</a>
+                <a href="/bess/engineering">Engineering</a>
+            </div>
+        </div>
+
+        <a href="/lidar" class="nav-link">LiDAR</a>
+    </div>
+
+    <div class="system-status">
+        <span id="current-time"></span>
+    </div>
+</nav>
+
+{% block content %}{% endblock %}
+
+<script src="{{ url_for('static', filename='js/common.js') }}"></script>
+{% block scripts %}{% endblock %}
+
+</body>
+</html>
