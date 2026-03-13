@@ -4,50 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>HydraCat Digital Twin</title>
-    <style>
-        body {
-            font-family: Arial, sans-serif;
-            margin: 40px;
-            line-height: 1.6;
-            background-color: #f4f6f8;
-            color: #333;
-        }
-        h1 {
-            color: #0b3d91;
-        }
-        h2 {
-            color: #145da0;
-            margin-top: 30px;
-        }
-        code {
-            background-color: #e8eef7;
-            padding: 4px 8px;
-            border-radius: 4px;
-            display: inline-block;
-        }
-        pre {
-            background-color: #e8eef7;
-            padding: 15px;
-            border-radius: 6px;
-            overflow-x: auto;
-        }
-        ul {
-            margin-top: 10px;
-        }
-        .container {
-            background: white;
-            padding: 30px;
-            border-radius: 10px;
-            box-shadow: 0 4px 12px rgba(0,0,0,0.08);
-        }
-        a {
-            color: #145da0;
-            text-decoration: none;
-        }
-        a:hover {
-            text-decoration: underline;
-        }
-    </style>
+    
 </head>
 <body>
 
