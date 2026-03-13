@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{% block title %}BESS Engineering{% endblock %}
+
+{% block head_extra %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+{% endblock %}
+
+{% block content %}
+
+<div class="engineering-layout">
+
+    <!-- ROW 1 -->
+    <div class="engineering-row">
+        <div class="row-header">
+            <span>Model Errors</span>
+            <select class="batterySelector"></select>
+        </div>
+        <div class="row-content">
+            <div class="chart-box"><canvas id="rmseChart"></canvas></div>
+            <div class="chart-box"><canvas id="maeChart"></canvas></div>
+            <div class="chart-box"><canvas id="r2Chart"></canvas></div>
+        </div>
+    </div>
+
+    <!-- ROW 2 -->
+    <div class="engineering-row">
+        <div class="row-header">
+            <span>Predicted vs Real</span>
+            <select class="batterySelector"></select>
+        </div>
+        <div class="row-content">
+            <div class="chart-box"><canvas id="socChart"></canvas></div>
+            <div class="chart-box"><canvas id="sohChart"></canvas></div>
+            <div class="chart-box"><canvas id="soeChart"></canvas></div>
+        </div>
+    </div>
+
+    <!-- ROW 3 -->
+    <div class="engineering-row">
+        <div class="row-header">
+            <span>SHAP Importance</span>
+            <select class="batterySelector"></select>
+        </div>
+        <div class="row-content">
+            <div class="chart-box"><canvas id="socShap"></canvas></div>
+            <div class="chart-box"><canvas id="sohShap"></canvas></div>
+            <div class="chart-box"><canvas id="soeShap"></canvas></div>
+        </div>
+    </div>
+
+    <!-- ROW 4 -->
+    <div class="engineering-row">
+        <div class="row-header">
+            <span>SHAP Summary</span>
+            <select class="batterySelector"></select>
+        </div>
+        <div class="row-content">
+            <div class="chart-box"><img id="socShapSummary" class="shap-summary-img"></div>
+            <div class="chart-box"><img id="sohShapSummary" class="shap-summary-img"></div>
+            <div class="chart-box"><img id="soeShapSummary" class="shap-summary-img"></div>
+        </div>
+    </div>
+
+</div>
+
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/bess_engineering.js') }}"></script>
+{% endblock %}

@@ -1,0 +1,152 @@
+{% extends "base.html" %}
+
+{% block title %}BESS Mission Monitoring{% endblock %}
+
+{% block head_extra %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<link rel="stylesheet" href="https://unpkg.com/leaflet/dist/leaflet.css"/>
+<script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
+{% endblock %}
+
+{% block content %}
+
+<div class="mission-layout">
+
+    <!-- ================= FULL SCREEN MAP ================= -->
+    <div class="map-fullscreen">
+
+        <div id="map"></div>
+
+        <!-- ================= OVERLAY PANEL ================= -->
+                <!-- RIGHT PANEL -->
+        <div class="map-overlay-panel-right">
+
+            <div class="overlay-section">
+                <div class="overlay-title">
+                    <i class="fas fa-satellite"></i> Mission Control
+                </div>
+
+                <div class="overlay-row">
+                    <span>Latitude:</span>
+                    <strong id="latValue">--</strong>
+                </div>
+
+                <div class="overlay-row">
+                    <span>Longitude:</span>
+                    <strong id="lonValue">--</strong>
+                </div>
+
+                <div class="overlay-row">
+                    <span>Battery Time:</span>
+                    <strong id="batteryTime">--</strong> min
+                </div>
+
+                <div class="overlay-row">
+                    <span>Mission Time:</span>
+                    <strong id="missionTime">--</strong> min
+                </div>
+
+                <div class="overlay-row">
+                    <span>Status:</span>
+                    <strong id="missionStatus">--</strong>
+                </div>
+            </div>
+
+            <hr>
+
+            <div class="overlay-section">
+                <div class="overlay-title">
+                    <i class="fas fa-robot"></i> Robot Control
+                </div>
+
+                <div class="control-buttons">
+                    <button id="stopBtn">Stop</button>
+                    <button id="returnBtn">Return Home</button>
+                    <button id="continueBtn">Continue</button>
+                </div>
+
+                <div class="overlay-row">
+                    <span>Robot State:</span>
+                    <strong id="robotState">--</strong>
+                </div>
+            </div>
+
+        </div>
+
+        <!-- LEFT PANEL -->
+        <div class="map-overlay-panel-left">
+
+            <div class="overlay-section">
+                <div class="overlay-title">
+                    <i class="fas fa-car-battery"></i> Battery Health
+                </div>
+
+                <select id="batterySelector" class="battery-select">
+                    <option value="left">Left Battery</option>
+                    <option value="right">Right Battery</option>
+                    <option value="control">Control Battery</option>
+                </select>
+
+                <div class="overlay-row">
+                    <span>SOC:</span>
+                    <strong id="batterySoc">--</strong>%
+                </div>
+
+                <div class="overlay-row">
+                    <span>SOH:</span>
+                    <strong id="batterySoh">--</strong>%
+                </div>
+
+                <div class="overlay-row">
+                    <span>SOE:</span>
+                    <strong id="batterySoe">--</strong>%
+                </div>
+            </div>
+
+        </div>
+    </div>
+
+    
+    <!-- ================= BOTTOM REAL-TIME CHARTS ================= -->
+
+    <div class="charts-bottom-row">
+
+        <!-- Charts -->
+        <div class="charts-group">
+
+            <div class="glass-card mini-chart">
+                <h4>Voltage</h4>
+                <canvas id="voltageChart"></canvas>
+            </div>
+
+            <div class="glass-card mini-chart">
+                <h4>Current</h4>
+                <canvas id="currentChart"></canvas>
+            </div>
+
+            <div class="glass-card mini-chart">
+                <h4>Temperature</h4>
+                <canvas id="tempChart"></canvas>
+            </div>
+
+        </div>
+
+        <!-- Right: Battery selector -->
+        <div class="charts-control">
+            <label>Battery:</label>
+            <select id="chartBatterySelector">
+                <option value="left">Left</option>
+                <option value="right">Right</option>
+                <option value="control" selected>Control</option>
+            </select>
+        </div>
+
+    </div>
+
+</div>
+
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/bess_monitoring.js') }}"></script>
+{% endblock %}

@@ -45,10 +45,18 @@ import json
 import csv
 from io import StringIO
 
+from systems.bess_monitoring import BESSMonitoringSystem
+
+from systems.bess_engineering import BESSEngineeringSystem
+
+engineering_system = BESSEngineeringSystem()
 app = Flask(__name__)
 
 # Configuration
+
 app.config['SECRET_KEY'] = 'marine-surveillance-secret-key-2024'
+
+
 
 class EnhancedCameraManager:
     """
@@ -1019,6 +1027,9 @@ camera_manager = EnhancedCameraManager()
 detection_system = MarineDetectionSystem()
 lidar_system = EnhancedLiDARSystem()
 
+bess_monitoring = BESSMonitoringSystem()
+bess_engineering = BESSEngineeringSystem()
+
 # ===============================
 # FLASK ROUTES
 # ===============================
@@ -1289,6 +1300,35 @@ def api_system_health():
         'last_check': datetime.now().isoformat()
     })
 
+
+
+# ===============================
+# BESS DASHBOARDS
+# ===============================
+
+@app.route('/bess/monitoring')
+def bess_monitoring_page():
+    return render_template('bess_monitoring.html')
+@app.route("/bess/engineering")
+def bess_engineering_page():
+    return render_template("bess_engineering.html")
+
+@app.route("/api/bess/engineering/<battery>")
+def bess_engineering_api(battery):
+    return jsonify(engineering_system.get_engineering_data(battery))
+
+@app.route('/api/bess/live')
+def api_bess_live():
+    return jsonify(bess_monitoring.get_live_data())
+
+@app.route('/api/bess/metrics')
+def api_bess_metrics():
+    return jsonify(bess_engineering.get_metrics())
+
+@app.route("/api/robot/control/<command>", methods=["POST"])
+def robot_control(command):
+    return jsonify(bess_monitoring.set_robot_state(command))
+
 # ===============================
 # ERROR HANDLERS
 # ===============================
@@ -1319,7 +1359,7 @@ atexit.register(cleanup_resources)
 # ===============================
 
 if __name__ == '__main__':
-    print("🌊 ENHANCED MARINE SURVEILLANCE SYSTEM")
+    print("HydraCat Digita Twin")
     print("=" * 60)
     
     # Display camera diagnostics
@@ -1369,7 +1409,7 @@ if __name__ == '__main__':
     except KeyboardInterrupt:
         print("\n🛑 Shutdown signal received...")
         cleanup_resources()
-        print("👋 Marine Surveillance System stopped")
+        print("👋 HydraCat Digital Twin stopped")
     except Exception as e:
         print(f"❌ Application error: {e}")
         cleanup_resources()
