@@ -460,3 +460,4 @@
 {"event": "Object entered red zone", "timestamp": "2026-03-12 14:57:46", "objects": ["person"]}
 {"event": "Object entered red zone", "timestamp": "2026-03-13 09:32:26", "objects": ["person"]}
 {"event": "Object entered red zone", "timestamp": "2026-03-13 09:32:32", "objects": ["person"]}
+{"event": "Object entered red zone", "timestamp": "2026-05-05 19:34:04", "objects": ["person"]}
